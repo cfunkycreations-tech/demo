@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Agent Lab — Live Stream Kit</title>
+<style>
+  :root{
+    --bg:#06080c; --panel:#0c1118; --panel2:#111823; --line:#1e2a38; --text:#e6edf3; --dim:#8b98a8;
+    --cyan:#22d3ee; --lime:#a3e635; --amber:#fbbf24; --pink:#f472b6; --red:#f87171;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden;
+    background-image:linear-gradient(rgba(34,211,238,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(34,211,238,.04) 1px,transparent 1px);
+    background-size:32px 32px}
+  body.transparent{background:transparent!important}
+  body.control{overflow:auto}
+  .view{display:none;height:100vh;padding:14px}
+  .view.on{display:flex;flex-direction:column}
+  /* window chrome */
+  .win{flex:1;display:flex;flex-direction:column;min-height:0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+    box-shadow:0 0 0 1px rgba(34,211,238,.06),0 20px 60px rgba(0,0,0,.5)}
+  .bar{display:flex;align-items:center;gap:10px;padding:9px 14px;background:var(--panel2);border-bottom:1px solid var(--line);font:600 12px var(--mono);color:var(--dim);letter-spacing:.04em}
+  .dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:#2a3544}
+  .dots i:nth-child(1){background:#ff5f57}.dots i:nth-child(2){background:#febc2e}.dots i:nth-child(3){background:#28c840}
+  .bar .live{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--red)}
+  .bar .live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--red);animation:pulse 1.4s infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  .body{flex:1;min-height:0;padding:18px 20px;overflow:hidden;display:flex;flex-direction:column}
+  .kicker{font:700 12px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--cyan)}
+  .muted{color:var(--dim)}
+  .chip{display:inline-block;padding:4px 10px;border:1px solid var(--line);border-radius:999px;font:600 12px var(--mono);color:var(--lime);background:rgba(163,230,53,.06);margin:0 6px 6px 0}
+
+  /* starting soon */
+  #v-starting .body{align-items:center;justify-content:center;text-align:center;gap:14px}
+  .brand{font:800 clamp(36px,7vw,96px)/1 var(--sans);letter-spacing:-.03em}
+  .brand span{color:var(--cyan)}
+  .sub{font-size:clamp(16px,2.2vw,26px);color:var(--dim);max-width:900px}
+  .count{font:700 clamp(40px,8vw,110px) var(--mono);color:var(--lime);text-shadow:0 0 30px rgba(163,230,53,.35)}
+  .ticker{margin-top:10px;font:600 15px var(--mono);color:var(--amber)}
+
+  /* now building */
+  .nb-client{font:800 clamp(22px,4vw,40px)/1.1 var(--sans);margin:10px 0 4px}
+  .nb-row{display:grid;grid-template-columns:110px 1fr;gap:6px 14px;margin:12px 0;font-size:clamp(14px,1.8vw,19px)}
+  .nb-row b{font:700 12px var(--mono);letter-spacing:.12em;color:var(--dim);text-transform:uppercase;padding-top:4px}
+  .nb-row .pain{color:var(--red)}.nb-row .fix{color:var(--lime)}
+
+  /* pipeline */
+  .modes{display:flex;gap:8px;margin-bottom:14px}
+  .modes button{all:unset;cursor:pointer;font:700 12px var(--mono);letter-spacing:.1em;padding:6px 12px;border:1px solid var(--line);border-radius:8px;color:var(--dim)}
+  .modes button.on{color:var(--bg);background:var(--cyan);border-color:var(--cyan)}
+  .pipe{flex:1;display:flex;align-items:center;gap:0;min-height:0}
+  .node{flex:1;min-width:0;cursor:pointer;text-align:center;padding:14px 8px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);transition:all .3s;position:relative}
+  .node .n{font:700 11px var(--mono);color:var(--dim)}
+  .node .t{font-weight:700;font-size:clamp(11px,1.4vw,16px);margin-top:4px}
+  .node .d{font-size:clamp(9px,1vw,12px);color:var(--dim);margin-top:4px}
+  .node.done{border-color:rgba(163,230,53,.4)}.node.done .n{color:var(--lime)}
+  .node.cur{border-color:var(--cyan);background:rgba(34,211,238,.1);box-shadow:0 0 24px rgba(34,211,238,.35);transform:translateY(-4px)}
+  .node.cur .n{color:var(--cyan)}
+  .link{width:28px;flex:none;height:2px;background:var(--line);position:relative;overflow:hidden}
+  .link.flow::after{content:"";position:absolute;inset:0;width:40%;background:linear-gradient(90deg,transparent,var(--cyan),transparent);animation:flow 1s linear infinite}
+  @keyframes flow{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+  .pipe-foot{margin-top:12px;font:600 13px var(--mono);color:var(--dim)}
+
+  /* log */
+  .log{flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;font:14px/1.55 var(--mono)}
+  .log div{padding:3px 0;border-bottom:1px dashed rgba(255,255,255,.04);animation:in .35s ease}
+  @keyframes in{from{opacity:0;transform:translateY(6px)}}
+  .log .ts{color:#4b5a6b;margin-right:8px}
+  .log .ok{color:var(--lime)}.log .bug{color:var(--red)}.log .idea{color:var(--amber)}.log .info{color:var(--cyan)}
+  .cursor{display:inline-block;width:8px;height:16px;background:var(--lime);vertical-align:-3px;animation:pulse 1s steps(1) infinite}
+
+  /* queue */
+  .q-cta{font-weight:800;font-size:clamp(16px,2.2vw,22px);line-height:1.25;margin-bottom:12px}
+  .q-cta em{font-style:normal;color:var(--amber)}
+  .queue{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:8px}
+  .qi{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);animation:in .35s}
+  .qi .who{font-weight:700}.qi .biz{color:var(--dim);font-size:14px}
+  .qi .st{margin-left:auto;font:700 11px var(--mono);letter-spacing:.08em;padding:3px 8px;border-radius:6px}
+  .st.queued{color:var(--dim);border:1px solid var(--line)}
+  .st.designing{color:var(--bg);background:var(--cyan)}
+  .st.done{color:var(--bg);background:var(--lime)}
+  .qi.designing{border-color:var(--cyan);box-shadow:0 0 18px rgba(34,211,238,.25)}
+  .empty{color:var(--dim);font:14px var(--mono);padding:20px 0}
+
+  /* agenda */
+  .ag{flex:1;display:flex;flex-direction:column;gap:6px;overflow:hidden}
+  .ag div{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:9px;border:1px solid transparent;font-size:15px;cursor:pointer}
+  .ag .i{font:700 12px var(--mono);color:var(--dim);width:22px}
+  .ag .m{margin-left:auto;font:600 12px var(--mono);color:var(--dim)}
+  .ag .past{opacity:.4;text-decoration:line-through}
+  .ag .cur{border-color:var(--cyan);background:rgba(34,211,238,.08)}
+  .ag .cur .i{color:var(--cyan)}
+  .seg-timer{font:700 40px var(--mono);color:var(--lime);margin:6px 0 10px}
+  .seg-timer.over{color:var(--red)}
+  .prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:14px}
+  .prog i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--lime));transition:width 1s linear}
+
+  /* roi */
+  .roi-big{font:800 clamp(34px,6vw,64px)/1 var(--mono);color:var(--lime);text-shadow:0 0 30px rgba(163,230,53,.3);margin:8px 0 2px}
+  .roi-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .roi-grid div{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel2)}
+  .roi-grid b{display:block;font:700 22px var(--mono)}
+  .roi-grid span{font:600 11px var(--mono);letter-spacing:.1em;color:var(--dim);text-transform:uppercase}
+  .roi-note{margin-top:auto;font:12px var(--mono);color:var(--dim)}
+
+  /* lower third */
+  #v-lower{justify-content:flex-end;padding:24px}
+  .lt{display:flex;align-items:stretch;max-width:1100px;animation:slide .6s cubic-bezier(.2,.8,.2,1)}
+  @keyframes slide{from{opacity:0;transform:translateX(-40px)}}
+  .lt-mark{width:8px;background:linear-gradient(var(--cyan),var(--lime));border-radius:6px 0 0 6px}
+  .lt-main{background:rgba(12,17,24,.94);border:1px solid var(--line);border-left:0;padding:14px 22px;border-radius:0 12px 12px 0}
+  .lt-name{font:800 30px var(--sans);letter-spacing:-.01em}
+  .lt-title{font:600 15px var(--mono);color:var(--cyan);margin-top:2px}
+  .lt-cta{margin-left:12px;align-self:center;background:var(--amber);color:#111;font:800 16px var(--sans);padding:12px 18px;border-radius:10px}
+
+  /* control */
+  #v-control{height:auto;min-height:100vh;padding:28px;max-width:1240px;margin:0 auto}
+  .c-head{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+  .c-head h1{margin:0;font-size:30px;letter-spacing:-.02em}.c-head h1 span{color:var(--cyan)}
+  .c-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px;margin-top:20px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h3{margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:8px}
+  .card h3 small{font:600 11px var(--mono);color:var(--dim);margin-left:auto}
+  .card p{margin:0 0 12px;color:var(--dim);font-size:13px}
+  label{display:block;font:600 11px var(--mono);letter-spacing:.08em;color:var(--dim);text-transform:uppercase;margin:10px 0 4px}
+  input,textarea,select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font:14px var(--sans)}
+  input:focus,textarea:focus,select:focus{outline:2px solid var(--cyan);outline-offset:-1px}
+  textarea{resize:vertical;min-height:70px;font-family:var(--mono);font-size:13px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .row>*{flex:1}
+  .btn{all:unset;box-sizing:border-box;cursor:pointer;text-align:center;font:700 13px var(--sans);padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);flex:none}
+  .btn:hover{border-color:var(--cyan)}
+  .btn:focus-visible{outline:2px solid var(--cyan)}
+  .btn.pri{background:var(--cyan);color:var(--bg);border-color:var(--cyan)}
+  .btn.ok{color:var(--lime)}.btn.warn{color:var(--red)}
+  .mini-list{margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto}
+  .mini-list div{display:flex;align-items:center;gap:8px;font-size:13px;padding:6px 8px;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+  .mini-list div span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mini-list .btn{padding:3px 8px;font-size:11px}
+  .help{margin-top:22px;font-size:13px;color:var(--dim);line-height:1.6}
+  .help code{font-family:var(--mono);color:var(--cyan)}
+  .kbd{font:600 11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--text)}
+</style>
+</head>
+<body>
+
+<!-- ============ STARTING SOON ============ -->
+<section class="view" id="v-starting"><div class="win">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>agent-lab://stream/starting</div>
+  <div class="body">
+    <div class="kicker">Live in</div>
+    <div class="count" id="count">05:00</div>
+    <div class="brand">THE AGENT <span>LAB</span></div>
+    <div class="sub" id="s-sub"></div>
+    <div class="ticker" id="s-today"></div>
+  </div>
+</div></section>
+
+<!-- ============ NOW BUILDING ============ -->
+<section class="view" id="v-now"><div class="win">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>agent-lab://now-building<span class="live">LIVE</span></div>
+  <div class="body">
+    <div class="kicker">Now building for</div>
+    <div class="nb-client" id="nb-client"></div>
+    <div class="nb-row">
+      <b>Problem</b><div class="pain" id="nb-problem"></div>
+      <b>The build</b><div class="fix" id="nb-build"></div>
+      <b>Stack</b><div id="nb-stack"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- ============ PIPELINE ============ -->
+<section class="view" id="v-pipeline"><div class="win">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>agent-lab://architecture<span class="live">LIVE</span></div>
+  <div class="body">
+    <div class="modes" id="modes"></div>
+    <div class="pipe" id="pipe"></div>
+    <div class="pipe-foot" id="pipe-foot"></div>
+  </div>
+</div></section>
+
+<!-- ============ BUILD LOG ============ -->
+<section class="view" id="v-log"><div class="win">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>agent-lab://build.log<span class="live">REC</span></div>
+  <div class="body"><div class="log" id="log"></div></div>
+</div></section>
+
+<!-- ============ VIEWER QUEUE ============ -->
+<section class="view" id="v-queue"><div class="win">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>agent-lab://your-business</div>
+  <div class="body">
+    <div class="q-cta" id="q-cta"></div>
+    <div class="queue" id="queue"></div>
+  </div>
+</div></section>
+
+<!-- ============ AGENDA ============ -->
+<section class="view" id="v-agenda"><div class="win">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>agent-lab://run-of-show</div>
+  <div class="body">
+    <div class="kicker">Current segment</div>
+    <div class="seg-timer" id="seg-timer">00:00</div>
+    <div class="prog"><i id="seg-prog"></i></div>
+    <div class="ag" id="ag"></div>
+  </div>
+</div></section>
+
+<!-- ============ ROI ============ -->
+<section class="view" id="v-roi"><div class="win">
+  <div class="bar"><div class="dots"><i></i><i></i><i></i></div>agent-lab://roi-calculator</div>
+  <div class="body">
+    <div class="kicker" id="roi-label">What this agent saves per year</div>
+    <div class="roi-big" id="roi-year">$0</div>
+    <div class="muted" id="roi-month"></div>
+    <div class="roi-grid">
+      <div><b id="roi-hrs">0</b><span>Hours back / month</span></div>
+      <div><b id="roi-fte">0</b><span>Full-time staff equiv.</span></div>
+      <div><b id="roi-task">0</b><span>Hrs/week on task now</span></div>
+      <div><b id="roi-pct">0%</b><span>Automated by agent</span></div>
+    </div>
+    <div class="roi-note" id="roi-note"></div>
+  </div>
+</div></section>
+
+<!-- ============ LOWER THIRD ============ -->
+<section class="view" id="v-lower">
+  <div class="lt"><div class="lt-mark"></div>
+    <div class="lt-main"><div class="lt-name" id="lt-name"></div><div class="lt-title" id="lt-title"></div></div>
+    <div class="lt-cta" id="lt-cta"></div>
+  </div>
+</section>
+
+<!-- ============ CONTROL ROOM ============ -->
+<section class="view" id="v-control">
+  <div class="c-head">
+    <h1>THE AGENT <span>LAB</span> — Control Room</h1>
+    <div class="row" style="flex:none;margin-left:auto">
+      <button class="btn pri" id="open-all">Open all windows</button>
+      <button class="btn warn" id="reset">Reset to defaults</button>
+    </div>
+  </div>
+  <p class="muted" style="margin:6px 0 0">Keep this tab on your second screen. Every window you open updates live as you edit here. Everything saves automatically.</p>
+
+  <div class="c-grid">
+    <div class="card">
+      <h3>🎬 Starting Soon <small>1280×720</small></h3>
+      <p>Countdown screen for the first few minutes while people join.</p>
+      <label>Tagline</label><input data-k="show.tagline">
+      <label>Today's build (ticker)</label><input data-k="show.today">
+      <div class="row" style="margin-top:10px">
+        <button class="btn" data-count="5">Start 5:00</button><button class="btn" data-count="2">2:00</button><button class="btn" data-count="0">Clear</button>
+        <button class="btn pri" data-open="starting">Open window</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>🏗️ Now Building <small>560×360</small></h3>
+      <p>The client brief. Sells the "real business, real money" angle.</p>
+      <label>Client / business type</label><input data-k="now.client">
+      <label>Problem (what it costs them)</label><input data-k="now.problem">
+      <label>What we're building</label><input data-k="now.build">
+      <label>Stack (comma separated)</label><input data-k="now.stack">
+      <div class="row" style="margin-top:10px"><button class="btn pri" data-open="now">Open window</button></div>
+    </div>
+
+    <div class="card">
+      <h3>🧠 Architecture <small>1180×320</small></h3>
+      <p>Click a stage (here or in the window) to light it up. <span class="kbd">←</span> <span class="kbd">→</span> work in the window too.</p>
+      <label>Diagram</label><select data-k="mode" id="mode-sel"></select>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="stage-prev">◀ Prev stage</button><button class="btn" id="stage-next">Next stage ▶</button>
+        <button class="btn pri" data-open="pipeline">Open window</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>📟 Build Log <small>520×620</small></h3>
+      <p>Narrate progress. Viewers love seeing wins and bugs land in real time.</p>
+      <div class="row"><select id="log-type" style="flex:0 0 110px"><option value="ok">✓ win</option><option value="info">› step</option><option value="bug">✗ bug</option><option value="idea">★ idea</option></select>
+        <input id="log-text" placeholder="e.g. Vector search returning top 5 chunks — press Enter"></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="log-clear">Clear log</button><button class="btn pri" data-open="log">Open window</button></div>
+    </div>
+
+    <div class="card">
+      <h3>💬 Your Business → Your Agent <small>520×620</small></h3>
+      <p>Pull business types from comments. Mark one "designing" while you sketch its agent live.</p>
+      <label>Call to action</label><input data-k="queue.cta">
+      <div class="row" style="margin-top:8px"><input id="q-name" placeholder="Viewer name"><input id="q-biz" placeholder="Business (e.g. HVAC company)"><button class="btn ok" id="q-add">Add</button></div>
+      <div class="mini-list" id="q-list"></div>
+      <div class="row" style="margin-top:10px"><button class="btn pri" data-open="queue">Open window</button></div>
+    </div>
+
+    <div class="card">
+      <h3>⏱️ Run of Show <small>420×560</small></h3>
+      <p>Segment timer keeps you on pace. One segment per line: <code style="font-family:var(--mono);color:var(--cyan)">minutes | title</code></p>
+      <textarea data-k="agendaText" rows="6"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="seg-prev">◀ Prev</button><button class="btn" id="seg-next">Next segment ▶</button>
+        <button class="btn pri" data-open="agenda">Open window</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>💰 ROI Calculator <small>520×540</small></h3>
+      <p>Turn a viewer's business into dollars on screen. This is your closer.</p>
+      <label>Business / task label</label><input data-k="roi.label">
+      <div class="row">
+        <div><label>Hrs/week on task</label><input type="number" min="0" step="1" data-k="roi.hours"></div>
+        <div><label>$ per hour</label><input type="number" min="0" step="1" data-k="roi.rate"></div>
+        <div><label>% automated</label><input type="number" min="0" max="100" step="5" data-k="roi.pct"></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button class="btn pri" data-open="roi">Open window</button></div>
+    </div>
+
+    <div class="card">
+      <h3>🏷️ Lower Third <small>1280×200</small></h3>
+      <p>Your name strip + call to action. Transparent background for OBS / StreamYard overlays.</p>
+      <label>Name</label><input data-k="host.name">
+      <label>Title</label><input data-k="host.title">
+      <label>Call to action</label><input data-k="host.cta">
+      <div class="row" style="margin-top:10px"><button class="btn pri" data-open="lower">Open window</button></div>
+    </div>
+  </div>
+
+  <div class="help">
+    <b style="color:var(--text)">Going live:</b> open the windows you want, then add each one to OBS / StreamYard as a <b>Window Capture</b>, or as a <b>Browser Source</b> using this file's path plus <code>?view=pipeline</code> (also <code>starting</code>, <code>now</code>, <code>log</code>, <code>queue</code>, <code>agenda</code>, <code>roi</code>, <code>lower</code>).
+    Add <code>&amp;transparent=1</code> to drop the background. Browser Sources don't see edits made in Chrome, so use Window Capture if you want live edits from this Control Room.
+    Your browser may block extra pop-ups from "Open all windows"; allow pop-ups for this page once, or open them one at a time.
+  </div>
+</section>
+
+<script>
+(() => {
+  const KEY = "agent-lab-stream-v1";
+  const PIPES = {
+    rag: { name: "RAG System", foot: "Retrieval-Augmented Generation: the AI answers from the business's OWN documents, with sources.",
+      stages: [["Docs in","PDFs, SOPs, site"],["Chunk","split smart"],["Embed","text → vectors"],["Vector DB","index it"],["Retrieve","top-k search"],["Rerank","best context"],["LLM","grounded answer"],["Cite","show sources"]] },
+    agent: { name: "Agent Loop", foot: "An agent doesn't just answer. It plans, uses tools, checks its work, and loops until the job is done.",
+      stages: [["Goal","what the user wants"],["Plan","break it down"],["Pick tool","API, DB, search"],["Act","call the tool"],["Observe","read the result"],["Reflect","right? retry?"],["Deliver","done + log it"]] },
+    voice: { name: "Voice Agent", foot: "A 24/7 phone agent: answers, qualifies, books, takes payment, and texts the owner a summary.",
+      stages: [["Call rings","24/7, no hold"],["Speech→text","real-time STT"],["Agent brain","LLM + rules"],["Function call","check / book"],["Payments","Stripe link"],["Text→speech","natural voice"],["Owner recap","summary sent"]] },
+    multi: { name: "Multi-Agent System", foot: "A team of specialist agents with a supervisor, each doing one job well.",
+      stages: [["Inbound","email, chat, call"],["Router","classify intent"],["Research agent","RAG lookup"],["Action agent","CRM, calendar"],["QA agent","check output"],["Human-in-loop","approve risky"],["Done","reply + log"]] }
+  };
+  const DEFAULTS = {
+    host: { name: "Funk", title: "AI Agents · RAG · Automation for Businesses", cta: "Comment \"AGENT\" and I'll build yours" },
+    show: { tagline: "Building real AI agents and RAG systems for real businesses, live.", today: "TODAY ▸ A 24/7 voice intake agent that books, bills & briefs the owner" },
+    countdownEnd: 0,
+    now: { client: "Sober Living Home", problem: "Missed calls at night = empty beds & lost move-ins", build: "24/7 AI phone intake: checks rooms, explains rules, sends payment + booking links", stack: "Retell AI, Node.js, Stripe, Cal.com, Railway" },
+    mode: "voice", stage: 0,
+    log: [],
+    queue: { cta: "Drop your business type in the comments ▸ I'll design <em>your</em> AI agent live", items: [] },
+    agendaText: "3 | Hook: what we're building today\n7 | The business problem & what it costs\n10 | Architecture whiteboard\n25 | Live build\n8 | Live demo & test calls\n7 | Your business → your agent (Q&A)",
+    seg: 0, segStart: 0,
+    roi: { label: "Front desk calls & intake", hours: 20, rate: 25, pct: 70 }
+  };
+
+  const $ = id => document.getElementById(id);
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const deepMerge = (base, over) => {
+    const out = clone(base);
+    for (const k in over) {
+      if (over[k] && typeof over[k] === "object" && !Array.isArray(over[k]) && base[k] && typeof base[k] === "object") out[k] = deepMerge(base[k], over[k]);
+      else if (over[k] !== undefined) out[k] = over[k];
+    }
+    return out;
+  };
+  const load = () => { try { return deepMerge(DEFAULTS, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { return clone(DEFAULTS); } };
+  let S = load();
+
+  let bc = null; try { bc = new BroadcastChannel(KEY); } catch {}
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+    if (bc) bc.postMessage(S);
+    render();
+  }
+  window.addEventListener("storage", e => { if (e.key === KEY) { S = load(); render(); syncInputs(); } });
+  if (bc) bc.onmessage = e => { S = deepMerge(DEFAULTS, e.data); render(); syncInputs(); };
+
+  const get = path => path.split(".").reduce((o, k) => o?.[k], S);
+  const set = (path, v) => { const ks = path.split("."); let o = S; ks.slice(0, -1).forEach(k => o = o[k]); o[ks.at(-1)] = v; };
+  const fmt = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), r = s % 60; return String(m).padStart(2, "0") + ":" + String(r).padStart(2, "0"); };
+  const money = n => "$" + Math.round(n).toLocaleString("en-US");
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const agenda = () => S.agendaText.split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/^(\d+(?:\.\d+)?)\s*\|\s*(.+)$/); return m ? { mins: +m[1], title: m[2] } : { mins: 5, title: l };
+  });
+  const pipe = () => PIPES[S.mode] || PIPES.rag;
+  // Only the CTA field allows <em> for emphasis; everything else is plain text.
+  const safeCta = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/&lt;(\/?)em&gt;/g, "<$1em>");
+
+  function render() {
+    // starting
+    $("s-sub").textContent = S.show.tagline; $("s-today").textContent = S.show.today;
+    // now
+    $("nb-client").textContent = S.now.client; $("nb-problem").textContent = S.now.problem; $("nb-build").textContent = S.now.build;
+    const st = $("nb-stack"); st.replaceChildren(...S.now.stack.split(",").map(x => x.trim()).filter(Boolean).map(x => el("span", "chip", x)));
+    // pipeline
+    const P = pipe(); const max = P.stages.length - 1; if (S.stage > max) S.stage = max;
+    $("modes").replaceChildren(...Object.entries(PIPES).map(([k, p]) => {
+      const b = el("button", k === S.mode ? "on" : "", p.name.toUpperCase()); b.onclick = () => { S.mode = k; S.stage = 0; save(); syncInputs(); }; return b;
+    }));
+    const nodes = [];
+    P.stages.forEach(([t, d], i) => {
+      if (i) nodes.push(el("div", "link" + (i <= S.stage ? " flow" : "")));
+      const n = el("div", "node" + (i < S.stage ? " done" : i === S.stage ? " cur" : ""));
+      n.append(el("div", "n", (i < S.stage ? "✓ " : "") + String(i + 1).padStart(2, "0")), el("div", "t", t), el("div", "d", d));
+      n.onclick = () => { S.stage = i; save(); };
+      nodes.push(n);
+    });
+    $("pipe").replaceChildren(...nodes);
+    $("pipe-foot").textContent = "› " + P.foot;
+    // log
+    const sym = { ok: "✓", info: "›", bug: "✗", idea: "★" };
+    const lines = S.log.slice(-40).map(e => { const d = el("div"); d.append(el("span", "ts", e.t), el("span", e.type, sym[e.type] + " " + e.text)); return d; });
+    const prompt = el("div"); prompt.append(el("span", "ts", "agent-lab $"), el("span", "cursor"));
+    if (!S.log.length) lines.push(Object.assign(el("div", "info", "› build log ready. waiting for first commit…")));
+    $("log").replaceChildren(...lines, prompt);
+    // queue
+    $("q-cta").innerHTML = safeCta(S.queue.cta);
+    const items = S.queue.items;
+    $("queue").replaceChildren(...(items.length ? items.map(q => {
+      const d = el("div", "qi " + q.status); const who = el("div");
+      who.append(el("div", "who", q.name || "Viewer"), el("div", "biz", q.biz));
+      d.append(who, el("span", "st " + q.status, q.status.toUpperCase())); return d;
+    }) : [el("div", "empty", "› no requests yet. be the first: comment below ↓")]));
+    // agenda
+    renderAgenda();
+    // roi
+    const r = S.roi, h = +r.hours || 0, rate = +r.rate || 0, pct = Math.min(100, Math.max(0, +r.pct || 0)) / 100;
+    const savedWk = h * pct, month = savedWk * 52 / 12, year = savedWk * 52 * rate;
+    $("roi-label").textContent = (r.label ? r.label + " · " : "") + "saved per year";
+    $("roi-year").textContent = money(year);
+    $("roi-month").textContent = money(year / 12) + " / month back in the business";
+    $("roi-hrs").textContent = Math.round(month); $("roi-fte").textContent = (savedWk / 40).toFixed(2);
+    $("roi-task").textContent = h; $("roi-pct").textContent = Math.round(pct * 100) + "%";
+    $("roi-note").textContent = `Math: ${h} hrs/wk × ${Math.round(pct * 100)}% automated × $${rate}/hr × 52 weeks. Before counting the leads it stops you missing.`;
+    // lower third
+    $("lt-name").textContent = S.host.name; $("lt-title").textContent = S.host.title; $("lt-cta").textContent = S.host.cta;
+    $("lt-cta").style.display = S.host.cta ? "" : "none";
+    renderQueueAdmin();
+  }
+
+  function renderAgenda() {
+    const A = agenda(); if (!A.length) { $("ag").replaceChildren(); return; }
+    if (S.seg >= A.length) S.seg = A.length - 1;
+    $("ag").replaceChildren(...A.map((a, i) => {
+      const d = el("div", i < S.seg ? "past" : i === S.seg ? "cur" : "");
+      d.append(el("span", "i", String(i + 1).padStart(2, "0")), el("span", "", a.title), el("span", "m", a.mins + "m"));
+      d.onclick = () => { S.seg = i; S.segStart = Date.now(); save(); }; return d;
+    }));
+    tick();
+  }
+
+  function tick() {
+    // countdown
+    const left = S.countdownEnd ? (S.countdownEnd - Date.now()) / 1000 : 0;
+    $("count").textContent = S.countdownEnd ? (left > 0 ? fmt(left) : "WE'RE LIVE") : "SOON";
+    // segment timer
+    const A = agenda(); const a = A[S.seg];
+    if (a) {
+      const total = a.mins * 60, el2 = S.segStart ? (Date.now() - S.segStart) / 1000 : 0, rem = total - el2;
+      const t = $("seg-timer"); t.textContent = (rem < 0 ? "+" : "") + fmt(Math.abs(rem)); t.classList.toggle("over", rem < 0);
+      $("seg-prog").style.width = Math.min(100, (el2 / total) * 100) + "%";
+    }
+  }
+  setInterval(tick, 1000);
+
+  // ---------- control room ----------
+  function syncInputs() {
+    document.querySelectorAll("[data-k]").forEach(i => { if (document.activeElement !== i) i.value = get(i.dataset.k) ?? ""; });
+  }
+  function renderQueueAdmin() {
+    const list = $("q-list"); if (!list) return;
+    const next = { queued: "designing", designing: "done", done: "queued" };
+    list.replaceChildren(...S.queue.items.map((q, i) => {
+      const d = el("div"); d.append(el("span", "", `${q.name || "Viewer"} · ${q.biz}`));
+      const s = el("button", "btn", q.status); s.onclick = () => {
+        if (next[q.status] === "designing") S.queue.items.forEach(x => { if (x.status === "designing") x.status = "queued"; });
+        q.status = next[q.status]; save();
+      };
+      const x = el("button", "btn warn", "✕"); x.setAttribute("aria-label", "Remove"); x.onclick = () => { S.queue.items.splice(i, 1); save(); };
+      d.append(s, x); return d;
+    }));
+  }
+
+  function setupControl() {
+    $("mode-sel").replaceChildren(...Object.entries(PIPES).map(([k, p]) => { const o = el("option", "", p.name); o.value = k; return o; }));
+    document.querySelectorAll("[data-k]").forEach(i => i.addEventListener("input", () => {
+      let v = i.value; if (i.type === "number") v = v === "" ? 0 : +v;
+      set(i.dataset.k, v); if (i.dataset.k === "mode") S.stage = 0; save();
+    }));
+    syncInputs();
+    const SIZES = { starting: [1280, 720], now: [560, 360], pipeline: [1180, 320], log: [520, 620], queue: [520, 620], agenda: [420, 560], roi: [520, 540], lower: [1280, 200] };
+    const open = v => { const [w, h] = SIZES[v]; return window.open(location.pathname + "?view=" + v, "agentlab-" + v, `popup,width=${w},height=${h}`); };
+    document.querySelectorAll("[data-open]").forEach(b => b.onclick = () => open(b.dataset.open));
+    $("open-all").onclick = () => { const blocked = Object.keys(SIZES).filter(v => !open(v)); if (blocked.length) alert("Your browser blocked " + blocked.length + " pop-up(s). Allow pop-ups for this page, then click again."); };
+    document.querySelectorAll("[data-count]").forEach(b => b.onclick = () => { const m = +b.dataset.count; S.countdownEnd = m ? Date.now() + m * 60000 : 0; save(); });
+    const step = d => { S.stage = Math.min(pipe().stages.length - 1, Math.max(0, S.stage + d)); save(); };
+    $("stage-prev").onclick = () => step(-1); $("stage-next").onclick = () => step(1);
+    const seg = d => { const n = agenda().length; S.seg = Math.min(n - 1, Math.max(0, S.seg + d)); S.segStart = Date.now(); save(); };
+    $("seg-prev").onclick = () => seg(-1); $("seg-next").onclick = () => seg(1);
+    const addLog = () => {
+      const t = $("log-text").value.trim(); if (!t) return;
+      S.log.push({ t: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), type: $("log-type").value, text: t });
+      S.log = S.log.slice(-200); $("log-text").value = ""; save();
+    };
+    $("log-text").addEventListener("keydown", e => { if (e.key === "Enter") addLog(); });
+    $("log-clear").onclick = () => { if (confirm("Clear the build log?")) { S.log = []; save(); } };
+    const addQ = () => {
+      const biz = $("q-biz").value.trim(); if (!biz) { $("q-biz").focus(); return; }
+      S.queue.items.push({ name: $("q-name").value.trim(), biz, status: "queued" });
+      $("q-name").value = ""; $("q-biz").value = ""; $("q-name").focus(); save();
+    };
+    $("q-add").onclick = addQ; $("q-biz").addEventListener("keydown", e => { if (e.key === "Enter") addQ(); });
+    $("reset").onclick = () => { if (confirm("Reset every window to the default content? Your log and queue will be cleared.")) { S = clone(DEFAULTS); save(); syncInputs(); } };
+  }
+
+  // ---------- boot ----------
+  const params = new URLSearchParams(location.search);
+  const view = params.get("view") || "control";
+  const target = $("v-" + view) || $("v-control");
+  target.classList.add("on");
+  if (target.id === "v-control") { document.body.classList.add("control"); setupControl(); }
+  if (params.get("transparent") === "1") document.body.classList.add("transparent");
+  document.title = (view === "control" ? "Control Room" : view) + " · The Agent Lab";
+
+  // keyboard shortcuts inside display windows
+  window.addEventListener("keydown", e => {
+    if (target.id === "v-control" || e.target.matches("input,textarea,select")) return;
+    if (view === "pipeline" && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { S.stage = Math.min(pipe().stages.length - 1, Math.max(0, S.stage + (e.key === "ArrowRight" ? 1 : -1))); save(); }
+    if (view === "agenda" && (e.key === "ArrowRight" || e.key === " ")) { S.seg = Math.min(agenda().length - 1, S.seg + 1); S.segStart = Date.now(); save(); }
+    if (view === "agenda" && e.key === "ArrowLeft") { S.seg = Math.max(0, S.seg - 1); S.segStart = Date.now(); save(); }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
